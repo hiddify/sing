@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 
+	"github.com/sagernet/sing/common" //H
 	"github.com/sagernet/sing/common/buf"
 	M "github.com/sagernet/sing/common/metadata"
 	N "github.com/sagernet/sing/common/network"
@@ -51,7 +52,8 @@ func copyWaitWithPool(session *CopySession, destination N.ExtendedWriter, source
 			return
 		}
 		notFirstTime = true
-		if !options.IncreaseBuffer && session.options.IncreaseBufferAfter > 0 && n >= session.options.IncreaseBufferAfter {
+		// low memory: a busy connection keeps one buffer of the default size, not a batch of 64 KB //H
+		if !common.LowMemory && !options.IncreaseBuffer && session.options.IncreaseBufferAfter > 0 && n >= session.options.IncreaseBufferAfter { //H
 			options.IncreaseBuffer = true
 			vectorisedReadWaiter, isVectorisedReadWaiter := CreateVectorisedReadWaiter(source)
 			vectorisedWriter, isVectorisedWriter := CreateVectorisedWriter(destination)
