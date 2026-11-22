@@ -137,6 +137,7 @@ func (w *vectorisedSyscallReadWaiter) InitializeReadWaiter(options N.ReadWaitOpt
 		}
 		//goland:noinspection GoDirectComparisonOfErrors
 		if readErrno == unix.EAGAIN || readErrno == unix.EWOULDBLOCK {
+			w.releaseBuffers() //H: an idle connection holds no buffer while it waits
 			return false
 		} else if readErrno != 0 {
 			w.readErr = readErrno
