@@ -69,3 +69,29 @@ func TestH_LowMemoryRelayKeepsTheDefaultBuffer(t *testing.T) {
 	common.LowMemory = false
 	require.Greater(t, relayMaxBuffer(t, size), buf.BufferSize+1024, "elsewhere a busy connection reads more at once")
 }
+
+// plainReader hides the read waiter of its reader, as a connection without one does (VLESS Vision,
+// WebSocket, gRPC).
+type plainReader struct{ reader io.Reader }
+
+func (r plainReader) Read(p []byte) (int, error) { return r.reader.Read(p) }
+
+// The same for a source without a read waiter, which is relayed by copyExtendedWithPool.
+func TestH_LowMemoryRelayWithoutReadWaiterKeepsTheDefaultBuffer(t *testing.T) {
+	saved := common.LowMemory
+	t.Cleanup(func() { common.LowMemory = saved })
+	relay := func() int {
+		size := 2 * DefaultIncreaseBufferAfter
+		destination := &capRecorder{}
+		_, err := Copy(destination, plainReader{bytes.NewReader(make([]byte, size))})
+		require.NoError(t, err)
+		require.Equal(t, size, destination.data.Len())
+		return destination.maxCap
+	}
+
+	common.LowMemory = true
+	require.LessOrEqual(t, relay(), buf.BufferSize)
+
+	common.LowMemory = false
+	require.Greater(t, relay(), buf.BufferSize, "elsewhere a busy connection reads more at once")
+}

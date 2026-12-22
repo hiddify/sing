@@ -212,7 +212,8 @@ func copyExtendedWithPool(session *CopySession, destination N.ExtendedWriter, so
 			return
 		}
 		notFirstTime = true
-		if !options.IncreaseBuffer && session.options.IncreaseBufferAfter > 0 && n >= session.options.IncreaseBufferAfter {
+		// low memory: the buffer is held while the source has nothing to read, so it keeps the default size, as in copyWaitWithPool //H
+		if !common.LowMemory && !options.IncreaseBuffer && session.options.IncreaseBufferAfter > 0 && n >= session.options.IncreaseBufferAfter { //H
 			options.IncreaseBuffer = true
 		}
 	}
