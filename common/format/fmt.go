@@ -1,6 +1,7 @@
 package format
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -58,7 +59,8 @@ func ToString(messages ...any) string {
 		case Stringer:
 			output.WriteString(message.String())
 		default:
-			panic("unknown value")
+			// the text of a log line or an error: a type missing above must not end the process
+			output.WriteString(fmt.Sprint(message))
 		}
 	}
 	return output.String()
