@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"math"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -97,10 +98,36 @@ func cgroupAvailable() (uint64, bool) {
 		return 0, false
 	}
 	usage, err := readCgroupUint(usagePath)
+	usage -= min(usage, cgroupReclaimable(filepath.Join(filepath.Dir(usagePath), "memory.stat"))) //H
 	if err == nil && limit > usage {
 		return limit - usage, true
 	}
 	return 0, true
+}
+
+// cgroupReclaimable is the cache of files that were not used lately. It counts as used, but the kernel
+// drops it as soon as memory is needed: without this a container that read enough files had none free. //H
+func cgroupReclaimable(path string) uint64 {
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return 0
+	}
+	var own uint64
+	for line := range strings.Lines(string(content)) {
+		name, text, _ := strings.Cut(strings.TrimSpace(line), " ")
+		if name != "inactive_file" && name != "total_inactive_file" {
+			continue
+		}
+		value, err := strconv.ParseUint(text, 10, 64)
+		if err != nil {
+			continue
+		}
+		if name == "total_inactive_file" { // cgroup v1: with the groups below, as its usage
+			return value
+		}
+		own = value
+	}
+	return own
 }
 
 func readCgroupUint(path string) (uint64, error) {
