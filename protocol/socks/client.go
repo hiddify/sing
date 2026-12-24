@@ -118,6 +118,8 @@ func (c *Client) DialContext(ctx context.Context, network string, address M.Sock
 	if err != nil {
 		return nil, err
 	}
+	ctx, cancel := context.WithTimeout(ctx, hHandshakeTimeout) //H
+	defer cancel()                                             //H
 	if ctx.Done() != nil {
 		handshakeConn := tcpConn
 		stopContext := context.AfterFunc(ctx, func() {
