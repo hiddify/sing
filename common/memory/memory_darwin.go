@@ -32,6 +32,7 @@ package memory
 import "C"
 
 import (
+	"runtime"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
@@ -72,5 +73,6 @@ func availableNative() uint64 {
 }
 
 func availableAvailable() bool {
-	return C.is_available_memory_supported() != 0
+	// macOS has the function too, and it always says 0: nothing there limits a process //H
+	return C.is_available_memory_supported() != 0 && (runtime.GOOS == "ios" || availableNative() != 0) //H
 }

@@ -48,10 +48,11 @@ func totalAvailable() bool {
 
 func availableNative() uint64 {
 	available, ok := cgroupAvailable()
-	if ok {
+	system := procMeminfo("MemAvailable:")         //H
+	if ok && (system == 0 || available < system) { //H: a container may be allowed more than the device has free
 		return available
 	}
-	return procMeminfo("MemAvailable:")
+	return system //H
 }
 
 func availableAvailable() bool {
@@ -80,14 +81,20 @@ func limitAvailable() bool {
 	return limitNative() != 0
 }
 
+// hNoLimit is from where on a limit is none: version 1 writes the largest number of whole pages, which was
+// taken for 8 EiB of free memory. //H
+const hNoLimit = 1 << 60
+
+var hCgroupRoot = "/sys/fs/cgroup" // for the tests //H
+
 func cgroupLimit() (uint64, string, bool) {
-	limit, err := readCgroupUint("/sys/fs/cgroup/memory.max")
+	limit, err := readCgroupUint(hCgroupRoot + "/memory.max") //H
 	if err == nil && limit != math.MaxUint64 {
-		return limit, "/sys/fs/cgroup/memory.current", true
+		return limit, hCgroupRoot + "/memory.current", true //H
 	}
-	limit, err = readCgroupUint("/sys/fs/cgroup/memory/memory.limit_in_bytes")
-	if err == nil && limit != math.MaxUint64 {
-		return limit, "/sys/fs/cgroup/memory/memory.usage_in_bytes", true
+	limit, err = readCgroupUint(hCgroupRoot + "/memory/memory.limit_in_bytes") //H
+	if err == nil && limit < hNoLimit {                                        //H
+		return limit, hCgroupRoot + "/memory/memory.usage_in_bytes", true //H
 	}
 	return 0, "", false
 }
