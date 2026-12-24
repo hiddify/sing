@@ -58,3 +58,41 @@ func TestH_SilentServerEndsDial(t *testing.T) {
 	}
 	<-closed
 }
+
+// A server that answers the greeting may take its time to reach the destination, as Tor does.
+func TestH_SlowDestinationIsWaitedFor(t *testing.T) {
+	old := hHandshakeTimeout
+	hHandshakeTimeout = 200 * time.Millisecond
+	defer func() { hHandshakeTimeout = old }()
+	for _, version := range []Version{Version4, Version5} {
+		listener, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer listener.Close()
+		go func() {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			request := make([]byte, 64)
+			if version == Version5 {
+				io.ReadFull(conn, request[:3])
+				conn.Write([]byte{5, 0})
+			}
+			conn.Read(request)
+			time.Sleep(600 * time.Millisecond)
+			if version == Version5 {
+				conn.Write([]byte{5, 0, 0, 1, 0, 0, 0, 0, 0, 0})
+			} else {
+				conn.Write([]byte{0, 90, 0, 0, 0, 0, 0, 0})
+			}
+		}()
+		client := NewClient(&hSystemDialer{}, M.SocksaddrFromNet(listener.Addr()), version, "", "")
+		conn, err := client.DialContext(context.Background(), N.NetworkTCP, M.ParseSocksaddr("198.51.100.42:443"))
+		if err != nil {
+			t.Fatalf("version %v: %v", version, err)
+		}
+		conn.Close()
+	}
+}

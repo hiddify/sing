@@ -118,8 +118,8 @@ func (c *Client) DialContext(ctx context.Context, network string, address M.Sock
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, hHandshakeTimeout) //H
-	defer cancel()                                             //H
+	ctx, cancel := context.WithTimeout(ctx, hRequestTimeout) //H
+	defer cancel()                                           //H
 	if ctx.Done() != nil {
 		handshakeConn := tcpConn
 		stopContext := context.AfterFunc(ctx, func() {
@@ -152,7 +152,7 @@ func (c *Client) DialContext(ctx context.Context, network string, address M.Sock
 		return tcpConn, nil
 	case Version5:
 		var response socks5.Response
-		response, err = ClientHandshake5(tcpConn, command, address, c.username, c.password)
+		response, err = hClientHandshake5(tcpConn, command, address, c.username, c.password) //H
 		if err != nil {
 			tcpConn.Close()
 			return nil, err
