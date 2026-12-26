@@ -14,6 +14,9 @@ import (
 // Apple's systems answer a write to a TCP socket with ENOBUFS when the memory for network packets is used up, which
 // some fast uploads at once do on an iPhone. It passes in a moment, but Go gives it to the caller as it is, TLS never
 // writes again after an error, and the upload was lost. Here the write waits and goes on.
+//
+// It waits until most of its own queue is gone. When it only tried again, 16 uploads took every buffer as soon as it was
+// free, none was left for sending, and all stood still.
 const (
 	noBufferLeast = time.Millisecond
 	noBufferMost  = 50 * time.Millisecond
@@ -33,7 +36,7 @@ func HWaitForBuffers(conn net.Conn) net.Conn {
 type hBufferConn struct{ *net.TCPConn }
 
 func (c *hBufferConn) Write(p []byte) (n int, err error) {
-	err = hRetryNoBuffer(func() (bool, error) {
+	err = hRetryNoBuffer(c.TCPConn, func() (bool, error) {
 		written, err := c.TCPConn.Write(p[n:])
 		n += written
 		return written > 0, err
@@ -52,22 +55,37 @@ func (c *hBufferConn) ReaderReplaceable() bool { return true }
 // WriterReplaceable lets others find the socket; who writes to that uses NewExtendedWriter or a vectorised writer.
 func (c *hBufferConn) WriterReplaceable() bool { return true }
 
-// hRetryNoBuffer calls write again, after a pause, as long as it ends with ENOBUFS. A deadline and the end of the
+// hRetryNoBuffer calls write again, when there is room, as long as it ends with ENOBUFS. A deadline and the end of the
 // connection are noticed by the next write.
-func hRetryNoBuffer(write func() (progress bool, err error)) error {
-	pause, since := noBufferLeast, time.Time{}
+func hRetryNoBuffer(conn syscall.Conn, write func() (progress bool, err error)) error {
+	_, err := write()
+	if err == nil || !errors.Is(err, syscall.ENOBUFS) {
+		return err
+	}
+	rawConn, rawErr := conn.SyscallConn()
+	if rawErr != nil {
+		return err
+	}
+	hShrinkQueue(rawConn)
+	pause, since := noBufferLeast, time.Now()
 	for {
+		time.Sleep(pause)
+		pause = min(2*pause, noBufferMost)
+		if !hQueueDrained(rawConn) && time.Since(since) < noBufferLimit {
+			continue
+		}
 		progress, err := write()
 		if err == nil || !errors.Is(err, syscall.ENOBUFS) {
 			return err
 		}
-		now := time.Now()
-		if progress || since.IsZero() {
-			pause, since = noBufferLeast, now
-		} else if now.Sub(since) > noBufferLimit {
+		if progress {
+			pause, since = noBufferLeast, time.Now()
+		} else if time.Since(since) > noBufferLimit {
 			return err
 		}
-		time.Sleep(pause)
-		pause = min(2*pause, noBufferMost)
 	}
 }
+
+type hRawConn struct{ syscall.RawConn }
+
+func (c hRawConn) SyscallConn() (syscall.RawConn, error) { return c.RawConn, nil }

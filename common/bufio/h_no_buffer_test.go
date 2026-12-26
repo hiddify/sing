@@ -20,7 +20,7 @@ import (
 func TestHRetryNoBuffer(t *testing.T) {
 	noBuffer := &net.OpError{Op: "write", Err: os.NewSyscallError("write", syscall.ENOBUFS)}
 	calls := 0
-	require.NoError(t, hRetryNoBuffer(func() (bool, error) {
+	require.NoError(t, hRetryNoBuffer(hRawConn{}, func() (bool, error) {
 		if calls++; calls < 5 {
 			return calls == 2, noBuffer
 		}
@@ -28,7 +28,7 @@ func TestHRetryNoBuffer(t *testing.T) {
 	}))
 	require.Equal(t, 5, calls)
 	reset := errors.New("reset")
-	require.Equal(t, reset, hRetryNoBuffer(func() (bool, error) { return false, reset }))
+	require.Equal(t, reset, hRetryNoBuffer(hRawConn{}, func() (bool, error) { return false, reset }))
 }
 
 // The connection is still found as a TCP one, a deadline holds, and what is copied arrives whole.

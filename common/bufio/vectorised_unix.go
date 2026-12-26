@@ -63,8 +63,8 @@ func (w *SyscallVectorisedWriter) WriteVectorised(buffers []*buf.Buffer) error {
 			return innerErr != unix.EAGAIN
 		}
 	}
-	left := len(iovecList)                                  //H
-	err := hRetryNoBuffer(func() (progress bool, _ error) { //H: see h_no_buffer.go
+	left := len(iovecList)                                                       //H
+	err := hRetryNoBuffer(hRawConn{w.rawConn}, func() (progress bool, _ error) { //H: see h_no_buffer.go
 		err := w.rawConn.Write(write)
 		if err == nil && innerErr != 0 {
 			err = os.NewSyscallError("SYS_WRITEV", innerErr)
