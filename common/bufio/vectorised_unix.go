@@ -41,7 +41,7 @@ func (w *SyscallVectorisedWriter) WriteVectorised(buffers []*buf.Buffer) error {
 	}
 	var innerErr unix.Errno
 	writeIovecList := iovecList
-	err := w.rawConn.Write(func(fd uintptr) (done bool) {
+	write := func(fd uintptr) (done bool) { //H
 		for {
 			var r0 uintptr
 			//nolint:staticcheck
@@ -62,11 +62,17 @@ func (w *SyscallVectorisedWriter) WriteVectorised(buffers []*buf.Buffer) error {
 			}
 			return innerErr != unix.EAGAIN
 		}
+	}
+	left := len(iovecList)                                  //H
+	err := hRetryNoBuffer(func() (progress bool, _ error) { //H: see h_no_buffer.go
+		err := w.rawConn.Write(write)
+		if err == nil && innerErr != 0 {
+			err = os.NewSyscallError("SYS_WRITEV", innerErr)
+		}
+		progress, left = len(writeIovecList) < left, len(writeIovecList)
+		return progress, err
 	})
 	clear(iovecList)
-	if err == nil && innerErr != 0 {
-		err = os.NewSyscallError("SYS_WRITEV", innerErr)
-	}
 	return err
 }
 

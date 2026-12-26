@@ -187,6 +187,9 @@ func NewExtendedWriter(writer io.Writer) N.ExtendedWriter {
 			return w
 		}
 	}
+	if conn, isConn := writer.(net.Conn); isConn {
+		writer = HWaitForBuffers(conn) //H
+	}
 	return &ExtendedWriterWrapper{writer}
 }
 
