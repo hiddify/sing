@@ -15,6 +15,10 @@ func RegisterTicker(manager Manager, ticker *time.Ticker, duration time.Duration
 		case EventDevicePaused, EventNetworkPause:
 			ticker.Stop()
 		case EventDeviceWake, EventNetworkWake:
+			// The other pause can still be active when the network or device wakes.
+			if manager.IsPaused() {
+				return
+			}
 			if resume != nil {
 				resume()
 			}
