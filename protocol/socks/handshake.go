@@ -90,9 +90,9 @@ func ClientHandshake5(conn io.ReadWriter, command byte, destination M.Socksaddr,
 	if command == socks5.CommandUDPAssociate {
 		if destination.Addr.IsPrivate() {
 			if destination.Addr.Is6() {
-				destination.Addr = netip.AddrFrom4([4]byte{127, 0, 0, 1})
+				destination.Addr = netip.IPv6Unspecified() //H: it is where the client sends from, unknown yet, see h_associate_test.go
 			} else {
-				destination.Addr = netip.IPv6Loopback()
+				destination.Addr = netip.IPv4Unspecified() //H
 			}
 		} else if destination.Addr.IsGlobalUnicast() {
 			if destination.Addr.Is6() {
