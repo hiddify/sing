@@ -33,6 +33,7 @@ type packetReader struct {
 	inDirectRead      bool
 	forwardedDeadline bool
 	closed            bool
+	canInterrupt      bool //H
 	result            *packetReadResult
 	ready             chan struct{}
 	closeChan         chan struct{}
@@ -51,6 +52,7 @@ func NewPacketReader(timeoutReader TimeoutPacketReader) PacketReader {
 		ready:               make(chan struct{}, 1),
 		closeChan:           make(chan struct{}),
 		pipeDeadline:        makePipeDeadline(),
+		canInterrupt:        !NeedAdditionalReadDeadline(timeoutReader), //H: else a deadline set during a direct read never ends it, and quic-go's Close waits for that
 	}
 }
 
@@ -95,7 +97,7 @@ func (r *packetReader) ReadPacket(buffer *buf.Buffer) (destination M.Socksaddr, 
 		r.access.Unlock()
 		return copyPacketResult(result, buffer)
 	}
-	if !r.reading && r.deadline.IsZero() {
+	if !r.reading && r.deadline.IsZero() && r.canInterrupt { //H
 		r.inDirectRead = true
 		r.access.Unlock()
 		destination, err = r.TimeoutPacketReader.ReadPacket(buffer)
