@@ -144,9 +144,15 @@ func TestWakeDuringTickerStateCheck(t *testing.T) {
 			registered <- pause.RegisterTicker(manager, ticker, time.Second, func() { resumes++ })
 		}()
 		<-manager.taken
-		manager.DeviceWake()
+		woken := make(chan struct{})
+		go func() {
+			manager.DeviceWake() // may wait for the registration
+			close(woken)
+		}()
+		synctest.Wait()
 		close(manager.release)
 		callback := <-registered
+		<-woken
 		defer manager.UnregisterCallback(callback)
 		if resumes != 1 {
 			t.Fatalf("got %d resumes, want 1", resumes)

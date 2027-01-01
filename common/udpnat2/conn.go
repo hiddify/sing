@@ -133,7 +133,11 @@ func (c *natConn) ReadPacket(buffer *buf.Buffer) (addr M.Socksaddr, err error) {
 	}
 	packet := c.dequeueLocked()
 	c.queueAccess.Unlock()
-	err = copyPacket(buffer, packet.Buffer) //H
+	if packet.Buffer.Len() > buffer.FreeLen() {
+		err = io.ErrShortBuffer
+	} else {
+		err = copyPacket(buffer, packet.Buffer) //H
+	}
 	packet.Buffer.Release()
 	return packet.Destination, err
 }
